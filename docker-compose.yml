@@ -1,0 +1,56 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runner
+    image: zhiyu-geo-web:local
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:${API_PORT:-8000}/api/v1
+    depends_on:
+      api:
+        condition: service_healthy
+
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    image: zhiyu-geo-api:local
+    restart: unless-stopped
+    ports:
+      - "${API_PORT:-8000}:8000"
+    env_file:
+      - path: ./apps/api/.env
+        required: false
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  postgres:
+    image: postgres:17-alpine
+    profiles: ["production-deps"]
+    environment:
+      POSTGRES_DB: zhiyu_geo
+      POSTGRES_USER: zhiyu
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-only-change-me}
+    volumes:
+      - zhiyu_postgres:/var/lib/postgresql/data
+
+  redis:
+    image: redis:8-alpine
+    profiles: ["production-deps"]
+    command: redis-server --appendonly yes
+    volumes:
+      - zhiyu_redis:/data
+
+volumes:
+  zhiyu_postgres:
+  zhiyu_redis:
